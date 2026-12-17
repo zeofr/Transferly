@@ -4,6 +4,16 @@ A simulated banking app: register, open accounts with virtual rupee balances, se
 
 **It does not handle real money.** There are no bank, UPI, card or payment integrations.
 
+**Live demo: https://transferly-five.vercel.app**
+
+## Screenshots
+
+| Overview | Review a transfer |
+| --- | --- |
+| ![Dashboard with total balance, two accounts and recent activity](docs/screenshots/dashboard.png) | ![Review screen showing the amount, masked recipient name and balance after the transfer](docs/screenshots/transfer-review.png) |
+| **Receipt** | **Transaction history** |
+| ![Receipt for a completed transfer with its reference](docs/screenshots/receipt.png) | ![Transaction history with sent, received and opening balance entries](docs/screenshots/transactions.png) |
+
 ## Features
 
 - Email and password sign-up and sign-in, with protected routes

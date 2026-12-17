@@ -8,6 +8,7 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const { url, key } = supabaseEnv();
   const supabase = createServerClient(url, key, {
+    cookieOptions: { httpOnly: true, secure: process.env.NODE_ENV === "production" },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (toSet) => {
@@ -26,7 +27,9 @@ export async function proxy(request: NextRequest) {
   let target: string | null = null;
   if (!data?.claims && isProtected) target = hadSession ? "/login?expired=1" : "/login";
   if (data?.claims && (path === "/login" || path === "/register")) target = "/dashboard";
-  if (!target) return response;
+  // A redirect is not a valid answer to a Server Action call: the client would treat it as a
+  // dropped connection. Actions check the session themselves and return UNAUTHENTICATED.
+  if (!target || (request.method === "POST" && request.headers.has("next-action"))) return response;
 
   const redirect = NextResponse.redirect(new URL(target, request.url));
   response.cookies.getAll().forEach((c) => redirect.cookies.set(c));

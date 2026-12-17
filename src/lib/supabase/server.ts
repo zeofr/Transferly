@@ -8,6 +8,8 @@ export async function createClient() {
   const cookieStore = await cookies();
   const { url, key } = supabaseEnv();
   return createServerClient(url, key, {
+    // Supabase is only used on the server, so page scripts never need to read the tokens.
+    cookieOptions: { httpOnly: true, secure: process.env.NODE_ENV === "production" },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll: (toSet) => {

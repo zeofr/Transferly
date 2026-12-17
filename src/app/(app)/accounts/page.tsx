@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CopyButton } from "@/components/copy-button";
 import { buttonVariants } from "@/components/ui/button";
+import { logError } from "@/lib/errors";
 import { formatAccountNumber, formatINR } from "@/lib/money";
 import { requireUser } from "@/lib/supabase/server";
 import type { Account } from "@/lib/types";
@@ -10,7 +11,10 @@ export const metadata = { title: "Accounts" };
 export default async function AccountsPage() {
   const { supabase } = await requireUser();
   const { data, error } = await supabase.from("account_list").select("*").order("created_at").overrideTypes<Account[], { merge: false }>();
-  if (error) throw new Error("Could not load accounts");
+  if (error) {
+    logError("load accounts", error);
+    throw new Error("Could not load accounts");
+  }
   return (
     <>
       <div className="flex items-center justify-between gap-4 pb-6">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { logError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
 import { formatSigned } from "@/lib/money";
 import type { createClient } from "@/lib/supabase/server";
@@ -58,7 +59,10 @@ export async function PaginatedHistory({
   if (accountId) query = query.eq("account_id", accountId);
   if (before && /^\d{1,18}$/.test(before)) query = query.lt("seq", before);
   const { data, error } = await query.overrideTypes<HistoryRow[], { merge: false }>();
-  if (error) throw new Error("Could not load history");
+  if (error) {
+    logError("load history", error);
+    throw new Error("Could not load history");
+  }
   const rows = data.slice(0, PAGE_SIZE);
   return (
     <>

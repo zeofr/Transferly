@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
-import { previewRecipient, sendMoney } from "@/app/actions";
+import { abandonTransfer, previewRecipient, sendMoney } from "@/app/actions";
 import { Field, FormError } from "@/components/field";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -69,7 +69,10 @@ function Flow({ userId, accounts }: Props) {
     }
     try {
       const result = await previewRecipient(values.recipient);
-      if ("code" in result) return form.setError("recipient", { message: errorMessage(result.code) });
+      if ("code" in result) {
+        if (result.code === "UNAUTHENTICATED") return setError(errorMessage(result.code));
+        return form.setError("recipient", { message: errorMessage(result.code) });
+      }
       // New review, new payment intent, new key.
       setDraft({ ...values, key: crypto.randomUUID(), recipientName: result.name });
       setReviewing(true);
@@ -83,6 +86,35 @@ function Flow({ userId, accounts }: Props) {
     setUnconfirmed(null);
     setReviewing(false);
   }
+
+  async function startOver(pending: Draft) {
+    setSending(true);
+    setError(undefined);
+    try {
+      // Cancels the key on the server first, so the old request can't complete behind a new one.
+      const result = await abandonTransfer(pending.key);
+      if ("code" in result) {
+        setError(errorMessage(result.code));
+      } else if (result.reference) {
+        sessionStorage.removeItem(storageKey(userId));
+        router.replace(`/transfer/receipt/${result.reference}`);
+        return;
+      } else {
+        forget();
+      }
+    } catch {
+      setError("We couldn't reach the server. Check your connection and try again.");
+    }
+    setSending(false);
+  }
+
+  const sessionEnded = error === errorMessage("UNAUTHENTICATED");
+  const problem = (
+    <>
+      <FormError message={error} />
+      {sessionEnded && <Link href="/login?expired=1" className="inline-flex min-h-11 items-center text-[15px] text-primary">Sign in</Link>}
+    </>
+  );
 
   async function send(pending: Draft) {
     const isRetry = unconfirmed !== null;
@@ -105,7 +137,8 @@ function Flow({ userId, accounts }: Props) {
         // A definite refusal: the database rolled everything back.
         forget();
         setError(errorMessage(result.code));
-        router.refresh();
+        // A refresh without a session would jump to the login page and hide the message.
+        if (result.code !== "UNAUTHENTICATED") router.refresh();
       }
     } catch {
       setUnconfirmed(pending);
@@ -126,10 +159,10 @@ function Flow({ userId, accounts }: Props) {
           <Line label="To">{formatAccountNumber(unconfirmed.recipient)}</Line>
         </dl>
         <div className="mt-6 space-y-3">
-          <FormError message={error} />
+          {problem}
           <Button className={primary} disabled={sending} onClick={() => send(unconfirmed)}>Try again</Button>
           <Link href="/transactions" className={cn(buttonVariants({ variant: "outline" }), secondary)}>Check transactions</Link>
-          <Button variant="ghost" className="h-12 w-full text-muted-foreground md:h-11" disabled={sending} onClick={forget}>I&apos;ve checked, start a new transfer</Button>
+          <Button variant="ghost" className="h-12 w-full text-muted-foreground md:h-11" disabled={sending} onClick={() => startOver(unconfirmed)}>I&apos;ve checked, start a new transfer</Button>
         </div>
       </div>
     );
@@ -179,7 +212,7 @@ function Flow({ userId, accounts }: Props) {
       </div>
       <Field label="Amount (₹)" inputMode="decimal" autoComplete="off" placeholder="0.00" error={shortBy ? `${source.account_name} has ${formatINR(source.balance)}. Lower the amount by ${formatINR(shortBy)} or send from another account.` : errors.amount?.message} {...form.register("amount")} />
       <Field label="Note (optional, visible to the recipient)" maxLength={140} error={errors.note?.message} {...form.register("note")} />
-      <FormError message={error} />
+      {problem}
       <Button type="submit" className={primary} disabled={isSubmitting || !!shortBy}>{isSubmitting ? "Checking recipient…" : "Review transfer"}</Button>
     </form>
   );

@@ -16,12 +16,19 @@ const MESSAGES = {
   CURRENCY_MISMATCH: "These two accounts use different currencies.",
   INSUFFICIENT_FUNDS: "There isn't enough balance in that account for this transfer.",
   IDEMPOTENCY_MISMATCH: "This request was already used with different details. Start again.",
+  LOOKUP_LIMIT: "You've checked a lot of account numbers in the last hour. Wait a while and try again.",
+  TRANSFER_CANCELLED: "You cancelled this transfer, so it wasn't sent. Start a new one.",
   UNKNOWN: "Something went wrong on our side. Try again in a moment.",
 } as const;
 
 export type ErrorCode = keyof typeof MESSAGES;
 
 export const errorMessage = (code: ErrorCode) => MESSAGES[code];
+
+/** Server-side diagnostics. Only the operation and error code: messages can contain user data. */
+export function logError(operation: string, error: { code?: string; status?: number }) {
+  console.error(`${operation} failed`, { code: error.code, status: error.status });
+}
 
 /** Our database functions raise P0001 with a code as the message. Anything else is UNKNOWN. */
 export function toErrorCode(error: { code?: string; message?: string }): ErrorCode {

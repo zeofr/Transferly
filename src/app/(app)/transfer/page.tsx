@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { logError } from "@/lib/errors";
 import { requireUser } from "@/lib/supabase/server";
 import type { Account } from "@/lib/types";
 import { TransferFlow } from "./flow";
@@ -9,7 +10,10 @@ export const metadata = { title: "Send money" };
 export default async function TransferPage() {
   const { supabase, userId } = await requireUser();
   const { data, error } = await supabase.from("account_list").select("*").order("created_at").overrideTypes<Account[], { merge: false }>();
-  if (error) throw new Error("Could not load accounts");
+  if (error) {
+    logError("load transfer accounts", error);
+    throw new Error("Could not load accounts");
+  }
   if (data.length === 0) {
     return (
       <div className="max-w-md space-y-5 py-10">

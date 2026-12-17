@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { History } from "@/components/history";
 import { buttonVariants } from "@/components/ui/button";
+import { logError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
 import { formatAccountNumber, formatINR, toPaise } from "@/lib/money";
 import { requireUser } from "@/lib/supabase/server";
@@ -17,6 +18,8 @@ export default async function DashboardPage() {
     supabase.from("account_total").select("total").single<{ total: string }>(),
     supabase.from("history").select("*").order("seq", { ascending: false }).limit(5).overrideTypes<HistoryRow[], { merge: false }>(),
   ]);
+  const failed = accounts.error ?? total.error ?? recent.error;
+  if (failed) logError("load dashboard", failed);
   if (accounts.error || total.error || recent.error) throw new Error("Could not load the dashboard");
 
   if (accounts.data.length === 0) {

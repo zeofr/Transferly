@@ -4,6 +4,7 @@ import { z } from "zod";
 import { CopyButton } from "@/components/copy-button";
 import { PaginatedHistory } from "@/components/history";
 import { buttonVariants } from "@/components/ui/button";
+import { logError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
 import { formatAccountNumber, formatINR } from "@/lib/money";
 import { requireUser } from "@/lib/supabase/server";
@@ -16,7 +17,10 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
   if (!z.uuid().safeParse(id).success) notFound();
   const { supabase } = await requireUser();
   const { data, error } = await supabase.from("account_list").select("*").eq("id", id).maybeSingle<Account>();
-  if (error) throw new Error("Could not load the account");
+  if (error) {
+    logError("load account", error);
+    throw new Error("Could not load the account");
+  }
   if (!data) notFound();
   const { before } = await searchParams;
 

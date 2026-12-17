@@ -10,10 +10,10 @@ describe("money", () => {
     ["99999999999999999.99", "₹99,99,99,99,99,99,99,999.99"],
   ])("formats %s as %s", (input, out) => expect(formatINR(input)).toBe(out));
 
-  it.each([["₹1,23,456.50", "123456.50"], [" 500 ", "500"], ["0.1", "0.1"]])("parses %s", (i, o) =>
+  it.each([["₹1,23,456.50", "123456.50"], [" 500 ", "500"], ["0.1", "0.1"], ["123,456.50", "123456.50"], ["12,500", "12500"], ["1,00,00,000", "10000000"], ["₹ 99", "99"]])("parses %s", (i, o) =>
     expect(parseAmount(i)).toBe(o));
 
-  it.each(["", "-5", "abc", "1.999", "1e3", "NaN", "12.3.4"])("refuses %j", (i) => expect(parseAmount(i)).toBeNull());
+  it.each(["", "-5", "abc", "1.999", "1e3", "NaN", "12.3.4", "1,5", "12,50", "1 50", "5,0,0", "1,2345", ",500", "500,"])("refuses %j", (i) => expect(parseAmount(i)).toBeNull());
 
   it("converts to and from paise exactly", () => {
     expect(fromPaise(toPaise("0.1") + toPaise("0.2"))).toBe("0.30");

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { logError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
 import { formatAccountNumber, formatINR } from "@/lib/money";
 import { requireUser } from "@/lib/supabase/server";
@@ -14,9 +15,13 @@ export default async function ReceiptPage({ params }: PageProps<"/transfer/recei
   const { reference } = await params;
   const { supabase } = await requireUser();
   const { data: row, error } = await supabase.from("history").select("*").eq("reference", reference).eq("entry_type", "DEBIT").maybeSingle<HistoryRow>();
-  if (error) throw new Error("Could not load the receipt");
+  if (error) {
+    logError("load receipt", error);
+    throw new Error("Could not load the receipt");
+  }
   if (!row) notFound();
   const account = await supabase.from("account_list").select("*").eq("id", row.account_id).maybeSingle<Account>();
+  if (account.error) logError("load receipt balance", account.error);
 
   const lines: [string, string][] = [
     ["Reference", reference],

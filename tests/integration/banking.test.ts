@@ -339,7 +339,7 @@ describe.skipIf(!url)("banking database", () => {
     it("gives anon no access to tables or functions", async () => {
       const c = await pool.connect();
       try {
-        for (const sql of ["select id from accounts", "select preview_recipient('123456789012')"]) {
+        for (const sql of ["select id from accounts", "select preview_recipient('123456789012')", "select abandon_transfer(gen_random_uuid())"]) {
           await c.query("begin");
           await c.query("set local role anon");
           await expect(c.query(sql)).rejects.toThrow(/permission denied/);
@@ -354,6 +354,86 @@ describe.skipIf(!url)("banking database", () => {
       const to = await open(bob, "0");
       const rows = await as(alice, "select preview_recipient($1) n", [await numberOf(to)]);
       expect(rows).toEqual([{ n: "B*** S***" }]);
+    });
+  });
+
+  describe("recipient lookup limit", () => {
+    const preview = async (uid: string, number: string) =>
+      (await as<{ n: string | null }>(uid, "select preview_recipient($1) n", [number]))[0].n;
+
+    afterEach(() => pool.query("delete from private.recipient_lookups where user_id = any($1)", [users]));
+
+    it("returns null for an unknown number", async () => {
+      expect(await preview(alice, "not-a-number")).toBeNull();
+    });
+
+    it("counts wrong guesses and refuses the 61st in an hour, for that user only", async () => {
+      await pool.query("insert into private.recipient_lookups values ($1, now(), 59)", [alice]);
+      expect(await preview(alice, "not-a-number")).toBeNull();
+      await expect(preview(alice, "not-a-number")).rejects.toThrow("LOOKUP_LIMIT");
+      expect(await preview(bob, "not-a-number")).toBeNull();
+    });
+
+    it("starts counting again after an hour", async () => {
+      await pool.query("insert into private.recipient_lookups values ($1, now() - interval '61 minutes', 60)", [alice]);
+      expect(await preview(alice, "not-a-number")).toBeNull();
+    });
+
+    it("does not reveal whether a number exists through a transfer that cannot be paid", async () => {
+      const from = await open(alice, "0");
+      const to = await open(bob, "0");
+      await expect(send(alice, from, to, "1")).rejects.toThrow("INSUFFICIENT_FUNDS");
+      await expect(as(alice, sendSql, [from, "not-a-number", "1", null, randomUUID()])).rejects.toThrow("INSUFFICIENT_FUNDS");
+    });
+  });
+
+  describe("abandoning a transfer", () => {
+    const abandon = async (uid: string, key: string) =>
+      (await as<{ r: string | null }>(uid, "select abandon_transfer($1) r", [key]))[0].r;
+
+    afterEach(() => pool.query("delete from private.cancelled_transfer_keys where user_id = any($1)", [users]));
+
+    it("returns the reference if the transfer already happened", async () => {
+      const from = await open(alice, "100");
+      const to = await open(bob, "0");
+      const key = randomUUID();
+      const { reference } = await send(alice, from, to, "10", key);
+      expect(await abandon(alice, key)).toBe(reference);
+    });
+
+    it("blocks a request that arrives after the key was abandoned", async () => {
+      const from = await open(alice, "100");
+      const to = await open(bob, "0");
+      const key = randomUUID();
+      expect(await abandon(alice, key)).toBeNull();
+      await expect(send(alice, from, to, "10", key)).rejects.toThrow("TRANSFER_CANCELLED");
+      expect(await balanceOf(from)).toBe("100.00");
+    });
+
+    it("waits for a transfer that is mid-flight and reports it", async () => {
+      const from = await open(alice, "100");
+      const to = await open(bob, "0");
+      const key = randomUUID();
+      const toNumber = await numberOf(to);
+      const a = await begin(alice);
+      try {
+        const sent = await a.query(sendSql, [from, toNumber, "10", null, key]);
+        const result = abandon(alice, key);
+        await new Promise((r) => setTimeout(r, 2000));
+        await a.query("commit");
+        expect(await result).toBe(sent.rows[0].r.reference);
+      } finally {
+        await a.query("rollback");
+        a.release();
+      }
+    });
+
+    it("cannot cancel another user's key", async () => {
+      const from = await open(alice, "100");
+      const to = await open(bob, "0");
+      const key = randomUUID();
+      expect(await abandon(bob, key)).toBeNull();
+      await expect(send(alice, from, to, "10", key)).resolves.toHaveProperty("reference");
     });
   });
 

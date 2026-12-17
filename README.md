@@ -116,4 +116,6 @@ Needs Node.js 22+ (20.12 builds, but supabase-js has deprecated it) and a free [
 - Simulation only, INR only. Anyone can create virtual money through opening balances.
 - Demo limits: 10 accounts per user, 200 transfers per user per 24 hours, ₹1 crore per amount.
 - No password reset, account closure, transfer reversal or admin interface.
+- No password reset, and email verification is off in the demo project.
+- A user who has accounts can't be deleted: the foreign keys keep transaction history intact.
 - Free tiers: Supabase pauses inactive projects after about a week, and its built-in email sender is heavily rate-limited.

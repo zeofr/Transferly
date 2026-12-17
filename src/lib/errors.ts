@@ -5,6 +5,7 @@ const MESSAGES = {
   AMOUNT_TOO_LARGE: "The most you can use in one go is ₹1,00,00,000.",
   INVALID_NOTE: "Keep the note under 140 characters.",
   INVALID_ACCOUNT_NAME: "Give the account a name of up to 60 characters.",
+  DUPLICATE_ACCOUNT_NAME: "You already have an account with that name. Choose a different one.",
   ACCOUNT_LIMIT: "You already have 10 accounts, which is the limit in this demo.",
   TRANSFER_LIMIT: "You've made 200 transfers in the last 24 hours, which is the limit in this demo.",
   SOURCE_NOT_FOUND: "That source account isn't available. Pick one of your accounts.",

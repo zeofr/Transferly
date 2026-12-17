@@ -36,7 +36,7 @@ describe.skipIf(!url)("banking database", () => {
     }
   }
 
-  const open = async (uid: string, amount: string, key = randomUUID(), name = "Savings") =>
+  const open = async (uid: string, amount: string, key = randomUUID(), name: string = key) =>
     (await as<{ id: string }>(uid, "select create_account($1, $2, $3) id", [name, amount, key]))[0].id;
 
   const numberOf = async (id: string) =>
@@ -114,6 +114,12 @@ describe.skipIf(!url)("banking database", () => {
     it("caps accounts at 10 per user", async () => {
       for (let i = 0; i < 10; i++) await open(alice, "0");
       await expect(open(alice, "0")).rejects.toThrow("ACCOUNT_LIMIT");
+    });
+
+    it("refuses a second account with the same name, ignoring case, for that user only", async () => {
+      await open(alice, "0", randomUUID(), "Savings");
+      await expect(open(alice, "0", randomUUID(), " savings ")).rejects.toThrow("DUPLICATE_ACCOUNT_NAME");
+      await expect(open(bob, "0", randomUUID(), "Savings")).resolves.toBeTruthy();
     });
   });
 
@@ -264,6 +270,41 @@ describe.skipIf(!url)("banking database", () => {
       expect(await balanceOf(to)).toBe("700.00");
     });
 
+    it("holds the daily limit when two transfers with different keys overlap", async () => {
+      const from = await open(alice, "1000");
+      const to = await open(bob, "0");
+      const toNumber = await numberOf(to);
+      // 199 earlier transfers. Only the count matters here, so they have no ledger rows.
+      await pool.query(
+        `insert into transfers (reference, idempotency_key, initiated_by, source_account_id,
+           destination_account_id, from_account_number, to_account_number, amount)
+         select 'TEST-' || gen_random_uuid(), gen_random_uuid(), $1, $2, $3, 'x', 'x', 1
+         from generate_series(1, 199)`,
+        [alice, from, to]);
+      const a = await begin(alice);
+      const b = await begin(alice);
+      try {
+        const bPid = (await b.query("select pg_backend_pid() p")).rows[0].p;
+        await a.query(sendSql, [from, toNumber, "1", null, randomUUID()]);
+        const second = b.query(sendSql, [from, toNumber, "1", null, randomUUID()]).then(
+          () => "succeeded", (e: Error) => e.message);
+        let waiting = false;
+        for (let i = 0; i < 50 && !waiting; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          waiting = (await pool.query(
+            "select 1 from pg_locks where pid = $1 and not granted", [bPid])).rowCount! > 0;
+        }
+        expect(waiting).toBe(true);
+        await a.query("commit");
+        expect(await second).toBe("TRANSFER_LIMIT");
+      } finally {
+        await a.query("rollback");
+        await b.query("rollback");
+        a.release();
+        b.release();
+      }
+    });
+
     it("completes opposite-direction transfers without deadlocking", async () => {
       const x = await open(alice, "1000");
       const y = await open(bob, "1000");
@@ -313,6 +354,23 @@ describe.skipIf(!url)("banking database", () => {
       const to = await open(bob, "0");
       const rows = await as(alice, "select preview_recipient($1) n", [await numberOf(to)]);
       expect(rows).toEqual([{ n: "B*** S***" }]);
+    });
+  });
+
+  describe("profile email", () => {
+    const emailOf = async (id: string) =>
+      (await pool.query("select email from profiles where id = $1", [id])).rows[0].email as string;
+
+    it("follows an email change in auth.users", async () => {
+      const changed = `${randomUUID()}@example.test`;
+      await pool.query("update auth.users set email = $2 where id = $1", [alice, changed]);
+      expect(await emailOf(alice)).toBe(changed);
+    });
+
+    it("cannot be shared by two profiles", async () => {
+      await expect(
+        pool.query("update profiles set email = upper($2) where id = $1", [bob, await emailOf(alice)]),
+      ).rejects.toThrow(/duplicate key/);
     });
   });
 

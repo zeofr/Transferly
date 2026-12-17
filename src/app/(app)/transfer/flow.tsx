@@ -64,6 +64,9 @@ function Flow({ userId, accounts }: Props) {
 
   const review = form.handleSubmit(async (values) => {
     setError(undefined);
+    if (values.recipient === accounts.find((a) => a.id === values.sourceId)?.account_number) {
+      return form.setError("recipient", { message: errorMessage("SAME_ACCOUNT") });
+    }
     try {
       const result = await previewRecipient(values.recipient);
       if ("code" in result) return form.setError("recipient", { message: errorMessage(result.code) });

@@ -56,7 +56,7 @@ export async function PaginatedHistory({
 }) {
   let query = supabase.from("history").select("*").order("seq", { ascending: false }).limit(PAGE_SIZE + 1);
   if (accountId) query = query.eq("account_id", accountId);
-  if (before && /^\d+$/.test(before)) query = query.lt("seq", before);
+  if (before && /^\d{1,18}$/.test(before)) query = query.lt("seq", before);
   const { data, error } = await query.overrideTypes<HistoryRow[], { merge: false }>();
   if (error) throw new Error("Could not load history");
   const rows = data.slice(0, PAGE_SIZE);
